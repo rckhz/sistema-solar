@@ -1045,11 +1045,27 @@ function updateIntro() {
 
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
-  // Trackpads enviam deltas pequenos em pixels; rodas convencionais tendem a
-  // enviar passos maiores ou deltas em linhas. Normalize sem amplificar o trackpad.
-  const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
-  const sensitivity = !realScale && delta > 0 ? 0.00085 : 0.0011;
-  zoomBy(Math.exp(THREE.MathUtils.clamp(delta * sensitivity, -0.35, 0.35)));
+  const raw = e.deltaY;
+  let logZoom;
+  if (e.deltaMode === 1) {
+    // A roda tradicional pode reportar linhas em vez de pixels.
+    logZoom = raw * 0.055;
+  } else if (e.deltaMode === 2) {
+    logZoom = Math.sign(raw) * 0.22;
+  } else if (e.ctrlKey) {
+    // Pinça em touchpad: navegadores costumam sinalizar o gesto com Ctrl+wheel.
+    logZoom = raw * 0.0018;
+  } else {
+    // Passos típicos de uma roda física são múltiplos de 100 ou 120 px;
+    // os deltas fracionados e contínuos do touchpad ficam mais precisos.
+    const magnitude = Math.abs(raw);
+    const wheelStep = magnitude >= 80 &&
+      (Math.abs(magnitude % 100) < 2 || Math.abs(magnitude % 120) < 2);
+    logZoom = wheelStep
+      ? Math.sign(raw) * 0.12 * THREE.MathUtils.clamp(magnitude / 100, 0.75, 2)
+      : raw * (!realScale && raw > 0 ? 0.00055 : 0.0007);
+  }
+  zoomBy(Math.exp(THREE.MathUtils.clamp(logZoom, -0.3, 0.3)));
 }, { passive: false });
 
 function touchGap(t) {
@@ -1826,7 +1842,7 @@ function animate() {
   if (wheelDist !== null && !viewAnim && !eclipse) {
     const dir = tmpV.copy(camera.position).sub(controls.target);
     const dist = dir.length();
-    const next = THREE.MathUtils.lerp(dist, wheelDist, 1 - Math.pow(0.001, dt));
+    const next = THREE.MathUtils.lerp(dist, wheelDist, 1 - Math.exp(-dt / 0.085));
     camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(next));
     if (Math.abs(dist - wheelDist) < 0.05) wheelDist = null;
   }
