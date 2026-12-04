@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistema Solar 3D</title>
   <meta name="description" content="Sistema Solar em 3D com as posições dos planetas calculadas para a data, escala real das distâncias e simulação de eclipse." />
-  <link rel="stylesheet" href="style.css?v=20261204b" />
+  <link rel="stylesheet" href="style.css?v=20261204c" />
 </head>
 <body>
   <div id="app"></div>
@@ -66,11 +66,6 @@
     <div class="eclipse-timeline">
       <input type="range" id="eclipse-slider" min="0" max="1" step="0.001" value="0" aria-label="Andamento do eclipse" />
       <output id="ec-obsc">0%</output>
-      <div class="timeline-labels">
-        <span>Início</span>
-        <span class="totality-lbl">Totalidade</span>
-        <span>Fim</span>
-      </div>
     </div>
     <div class="eclipse-actions">
       <button class="btn" id="btn-eclipse-pause">Pausar</button>

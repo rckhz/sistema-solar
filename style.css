@@ -223,17 +223,12 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   width: min(600px, calc(100vw - 32px)); padding: 0;
 }
 #eclipse-hud[hidden] { display: none; }
-.eclipse-top, #eclipse-desc, .timeline-labels, .eclipse-actions { display: none; }
+.eclipse-top, #eclipse-desc, .eclipse-actions { display: none; }
 .eclipse-badge { font-size: 14px; font-weight: 600; }
 .eclipse-metrics { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .eclipse-metrics b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 #eclipse-desc { margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); min-height: 2.9em; }
 .eclipse-timeline { position: relative; height: 28px; margin: 0; display: flex; align-items: center; }
-.timeline-labels {
-  display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
-  margin-top: 2px;
-}
-.totality-lbl { color: var(--text); font-weight: 500; }
 #eclipse-slider { width: 100%; margin: 0; accent-color: #b9c9ea; cursor: pointer; }
 #ec-obsc {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
