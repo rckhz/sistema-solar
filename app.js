@@ -1058,7 +1058,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
   } else {
     // Touchpads podem enviar deltas de 100 px, iguais aos de algumas rodas.
     // Tratar todos como movimento contínuo evita saltos em notebooks.
-    logZoom = raw * (!realScale && raw > 0 ? 0.00032 : 0.0004);
+    logZoom = raw * (raw > 0 ? 0.0096 : 0.0004);
   }
   zoomBy(Math.exp(THREE.MathUtils.clamp(logZoom, -0.3, 0.3)));
 }, { passive: false });
