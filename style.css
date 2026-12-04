@@ -81,7 +81,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
   .intro-mouse, .intro-hint > [aria-hidden] { display: none; }
   .intro-touch { display: inline; }
   /* na tela de toque o zoom é pela pinça */
-  #actions .sep, #actions .btn-group { display: none; }
+  #actions .sep { display: none; }
 }
 
 /* ---------- Cabeçalho ---------- */
@@ -123,11 +123,6 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .btn-primary:hover { border-color: rgba(244, 182, 89, 0.85); background: rgba(84, 56, 18, 0.85); }
 .btn:disabled, .btn:disabled:hover { opacity: 0.4; cursor: default; background: var(--panel); border-color: var(--line); transform: none; }
 .btn-icon { width: 34px; padding: 0; font-size: 15px; }
-.btn-group { display: inline-flex; }
-.btn-group .btn { border-radius: 0; }
-.btn-group .btn:first-child { border-radius: 8px 0 0 8px; }
-.btn-group .btn:last-child { border-radius: 0 8px 8px 0; }
-.btn-group .btn + .btn { border-left: none; }
 #actions .sep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
 
 /* ---------- Tempo ---------- */

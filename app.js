@@ -1080,9 +1080,6 @@ renderer.domElement.addEventListener('touchend', (e) => {
   if (e.touches.length < 2) pinch = null;
 });
 
-document.getElementById('zoom-in').addEventListener('click', () => zoomBy(0.75));
-document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1.33));
-
 /* Botões da barra superior */
 function goOverview() {
   if (eclipse) { endEclipse(true); return; }
@@ -1520,7 +1517,7 @@ let shownPhase = '';
 let eLayout = null;   // espaço livre entre cabeçalho e painel; recalculado só quando muda
 
 // Botões que não fazem sentido na cena vista do chão
-const eclipseLocked = ['btn-orbits', 'btn-labels', 'btn-scale', 'zoom-in', 'zoom-out']
+const eclipseLocked = ['btn-orbits', 'btn-labels', 'btn-scale']
   .map(id => document.getElementById(id));
 function lockForEclipse(on) { eclipseLocked.forEach((b) => { b.disabled = on; }); }
 

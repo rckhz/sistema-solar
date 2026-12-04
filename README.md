@@ -27,7 +27,7 @@ Abra [http://localhost:8000](http://localhost:8000). Para começar no modo eclip
 | Ação | Controle |
 | --- | --- |
 | Girar a câmera | Arrastar a cena |
-| Aproximar ou afastar | Roda do mouse, gesto de pinça, `I` para aproximar ou `O` para afastar (`+` e `-` também funcionam) |
+| Aproximar ou afastar | Roda ou touchpad; `I` aproxima e `O` afasta |
 | Focar em um astro | Selecionar na cena ou na lista de astros |
 | Ir para o astro anterior ou o próximo | `←` e `→` |
 | Pausar ou retomar o tempo | `Espaço` |
