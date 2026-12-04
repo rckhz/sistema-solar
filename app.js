@@ -1049,21 +1049,16 @@ renderer.domElement.addEventListener('wheel', (e) => {
   let logZoom;
   if (e.deltaMode === 1) {
     // A roda tradicional pode reportar linhas em vez de pixels.
-    logZoom = raw * 0.055;
+    logZoom = raw * 0.035;
   } else if (e.deltaMode === 2) {
-    logZoom = Math.sign(raw) * 0.22;
+    logZoom = Math.sign(raw) * 0.16;
   } else if (e.ctrlKey) {
     // Pinça em touchpad: navegadores costumam sinalizar o gesto com Ctrl+wheel.
-    logZoom = raw * 0.0018;
+    logZoom = raw * 0.001;
   } else {
-    // Passos típicos de uma roda física são múltiplos de 100 ou 120 px;
-    // os deltas fracionados e contínuos do touchpad ficam mais precisos.
-    const magnitude = Math.abs(raw);
-    const wheelStep = magnitude >= 80 &&
-      (Math.abs(magnitude % 100) < 2 || Math.abs(magnitude % 120) < 2);
-    logZoom = wheelStep
-      ? Math.sign(raw) * 0.12 * THREE.MathUtils.clamp(magnitude / 100, 0.75, 2)
-      : raw * (!realScale && raw > 0 ? 0.00055 : 0.0007);
+    // Touchpads podem enviar deltas de 100 px, iguais aos de algumas rodas.
+    // Tratar todos como movimento contínuo evita saltos em notebooks.
+    logZoom = raw * (!realScale && raw > 0 ? 0.00032 : 0.0004);
   }
   zoomBy(Math.exp(THREE.MathUtils.clamp(logZoom, -0.3, 0.3)));
 }, { passive: false });
