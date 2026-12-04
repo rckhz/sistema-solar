@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistema Solar 3D</title>
   <meta name="description" content="Sistema Solar em 3D com as posições dos planetas calculadas para a data, escala real das distâncias e simulação de eclipse." />
-  <link rel="stylesheet" href="style.css?v=20261123" />
+  <link rel="stylesheet" href="style.css?v=20261127b" />
 </head>
 <body>
   <div id="app"></div>
@@ -21,38 +21,37 @@
     <p class="app-title">Sistema Solar 3D</p>
     <p id="tel-target"></p>
     <div id="player" role="group" aria-label="Tempo da simulação">
-      <button class="btn btn-icon" id="time-slow" title="Mais devagar" aria-label="Mais devagar">«</button>
+      <button class="btn btn-icon" id="time-slow" title="Mais devagar ou para trás (,)" aria-label="Mais devagar ou para trás">«</button>
       <button class="btn btn-icon" id="time-play" title="Pausar / continuar (Espaço)" aria-label="Pausar ou continuar">❚❚</button>
-      <button class="btn btn-icon" id="time-fast" title="Mais rápido" aria-label="Mais rápido">»</button>
+      <button class="btn btn-icon" id="time-fast" title="Mais rápido (.)" aria-label="Mais rápido">»</button>
       <div id="time-info">
-        <button id="sim-date" title="Voltar para hoje"></button>
-        <span id="time-speed"></span>
+        <button id="sim-date" title="Escolher a data"></button>
+        <input type="date" id="date-input" min="1800-01-01" max="2200-12-31" tabindex="-1" aria-hidden="true" />
+        <span id="time-sub"><span id="time-speed"></span><button id="time-today" hidden>voltar para hoje</button></span>
       </div>
     </div>
     <p id="scale-note" hidden>Distâncias em escala real. Os tamanhos dos planetas continuam ampliados, senão eles seriam invisíveis.</p>
   </header>
 
   <nav id="actions" aria-label="Ferramentas">
-    <button class="btn" id="btn-eclipse" title="Simular um eclipse solar total visto da Terra">
+    <button class="btn btn-primary" id="btn-eclipse" title="Simular um eclipse solar total visto da Terra">
       <span class="lbl">Eclipse</span>
     </button>
     <button class="btn" id="btn-overview" title="Voltar à visão geral (Esc)">
       <span class="lbl">Visão geral</span>
     </button>
-    <button class="btn" id="btn-home" title="Voltar à abertura e restaurar o zoom inicial">
-      <span class="lbl">Início</span>
-    </button>
-    <button class="btn" id="btn-scale" title="Mostrar as distâncias na proporção real">
+    <span class="sep"></span>
+    <button class="btn btn-toggle" id="btn-scale" aria-pressed="false" title="Mostrar as distâncias na proporção real">
       <span class="lbl">Escala real</span>
     </button>
-    <button class="btn active" id="btn-orbits" title="Mostrar ou ocultar as órbitas">
+    <button class="btn btn-toggle active" id="btn-orbits" aria-pressed="true" title="Mostrar ou ocultar as órbitas">
       <span class="lbl">Órbitas</span>
     </button>
-    <button class="btn" id="btn-labels" title="Mostrar ou ocultar os nomes">
+    <button class="btn btn-toggle" id="btn-labels" aria-pressed="false" title="Mostrar ou ocultar os nomes">
       <span class="lbl">Nomes</span>
     </button>
-    <button class="btn" id="btn-sound" title="Ligar ou desligar o som ambiente">
-      <span class="lbl">Som: Off</span>
+    <button class="btn btn-toggle" id="btn-sound" aria-pressed="false" title="Ligar ou desligar o som ambiente">
+      <span class="lbl">Som</span>
     </button>
     <span class="sep"></span>
     <div class="btn-group">
@@ -98,8 +97,8 @@
       </div>
       <button id="panel-close" title="Fechar (Esc)" aria-label="Fechar">✕</button>
     </div>
-    <ul id="panel-facts"></ul>
     <div id="panel-desc"></div>
+    <ul id="panel-facts"></ul>
   </aside>
 
   <p id="credits">Texturas: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0)</p>
@@ -111,6 +110,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="app.js?v=20261123d"></script>
+  <script src="app.js?v=20261204a"></script>
 </body>
 </html>

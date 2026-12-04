@@ -4,8 +4,8 @@ Gire a câmera ao redor do Sol, acompanhe os planetas em suas órbitas e veja um
 
 ## O que dá para explorar
 
-- **Do Sol a Plutão.** Clique em um astro na cena ou na lista para aproximar a câmera, acompanhar seu movimento e consultar dados como diâmetro e distância.
-- **Tempo sob seu controle.** Pause, desacelere ou acelere a simulação. Clique na data para voltar ao presente.
+- **Do Sol a Plutão.** Clique em um astro na cena ou na lista para aproximar a câmera, acompanhar seu movimento e consultar dados como diâmetro e distância até o Sol e até a Terra na data simulada.
+- **Tempo sob seu controle.** Pause, acelere ou volte no tempo, de 1 dia a 10 anos por segundo. Clique na data para escolher outro dia entre 1800 e 2200.
 - **Distâncias em escala.** Ative **Escala real** para ver as distâncias orbitais em proporção. Os astros continuam ampliados para ficarem visíveis.
 - **Eclipse solar total.** Arraste a linha do tempo para percorrer as fases, acompanhe a porcentagem do Sol coberta pela Lua ou pule direto para a totalidade.
 - **Visualização personalizável.** Alterne as órbitas, os nomes dos astros e o som ambiente pelos botões da interface.
@@ -29,7 +29,9 @@ Abra [http://localhost:8000](http://localhost:8000). Para começar no modo eclip
 | Girar a câmera | Arrastar a cena |
 | Aproximar ou afastar | Roda do mouse, gesto de pinça ou teclas `+` e `-` |
 | Focar em um astro | Selecionar na cena ou na lista de astros |
+| Ir para o astro anterior ou o próximo | `←` e `→` |
 | Pausar ou retomar o tempo | `Espaço` |
+| Tempo mais devagar (ou para trás) ou mais rápido | `,` e `.` |
 | Voltar à visão geral ou sair do eclipse | `Esc` |
 
 ## Como funciona

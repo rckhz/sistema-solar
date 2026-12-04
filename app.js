@@ -82,8 +82,13 @@ function toggleSound() {
   if (audioCtx.state === 'suspended') audioCtx.resume();
   soundEnabled = !soundEnabled;
   audioGain.gain.setTargetAtTime(soundEnabled ? 0.06 : 0.0001, audioCtx.currentTime, 0.4);
-  btn.classList.toggle('active', soundEnabled);
-  btn.querySelector('.lbl').textContent = soundEnabled ? 'Som: On' : 'Som: Off';
+  setToggle(btn, soundEnabled);
+}
+
+// Estado visual e acessível dos botões de ligar/desligar
+function setToggle(btn, on) {
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
 }
 document.getElementById('btn-sound').addEventListener('click', toggleSound);
 
@@ -95,6 +100,22 @@ document.getElementById('btn-sound').addEventListener('click', toggleSound);
 ============================================================ */
 const canLoadImages = location.protocol !== 'file:';
 const texLoader = new THREE.TextureLoader();
+
+// A tela de carregamento sai quando as texturas chegam (ou depois de 5 s, se a rede estiver lenta).
+// Quem decide é o loop de animação, para a cena já ter sido desenhada.
+let texturesReady = !canLoadImages;
+let loadingDone = false;
+let introFlight = false;   // abertura: a câmera chega de longe quando a cena aparece
+THREE.DefaultLoadingManager.onLoad = () => { texturesReady = true; };
+function hideLoading() {
+  loadingDone = true;
+  const el = document.getElementById('loading');
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 450);
+  if (introFlight && !viewAnim && !followPlanet && !eclipse) {
+    flyTo(overviewCam(), new THREE.Vector3(0, 0, 0), 2.8);
+  }
+}
 
 function loadRealTexture(file, apply) {
   if (!canLoadImages) return;
@@ -513,6 +534,33 @@ function orbitRadius(p, k = scaleK) {
   return THREE.MathUtils.lerp(p.compact, p.el[0] * AU_UNITS, k);
 }
 
+// Atmosfera: brilha na borda do planeta (onde a luz atravessa mais ar)
+// e só do lado iluminado pelo Sol, que fica na origem da cena.
+function atmosphereMaterial(color) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) } },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vPos;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vPos = w.xyz;
+        vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec3 vN; varying vec3 vPos;
+      void main() {
+        vec3 N = normalize(vN);
+        vec3 V = normalize(cameraPosition - vPos);
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+        float lit = smoothstep(-0.3, 0.45, dot(N, normalize(-vPos)));
+        gl_FragColor = vec4(uColor * rim * lit * 1.5, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+}
+
 const clickables = [sunMesh];
 const orbitLines = [];
 let moonDataRef = null;
@@ -532,13 +580,7 @@ planetsData.forEach((p) => {
   tilt.add(mesh);
 
   if (p.atmColor) {
-    const atm = new THREE.Mesh(
-      new THREE.SphereGeometry(p.radius * 1.06, 36, 24),
-      new THREE.MeshBasicMaterial({
-        color: p.atmColor, transparent: true, opacity: 0.14,
-        side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false
-      })
-    );
+    const atm = new THREE.Mesh(new THREE.SphereGeometry(p.radius * 1.04, 48, 32), atmosphereMaterial(p.atmColor));
     body.add(atm);
   }
 
@@ -602,6 +644,12 @@ planetsData.forEach((p) => {
     new THREE.BufferGeometry().setFromPoints(orbitPts),
     new THREE.LineBasicMaterial({ color: p === planetsData[8] ? 0x6b5f88 : 0x426bb0, transparent: true, opacity: 0.3 })
   );
+  // cor e opacidade de repouso; a órbita do astro selecionado ganha a cor dele
+  orbitLine.userData = {
+    baseColor: orbitLine.material.color.clone(),
+    focusColor: new THREE.Color(p.cor),
+    focus: 0, focusTarget: 0
+  };
   scene.add(orbitLine);
   p.orbitLine = orbitLine;
   orbitLines.push(orbitLine);
@@ -637,17 +685,22 @@ let beltRef = null;
 /* ============================================================
    7. TEMPO SIMULADO
 ============================================================ */
-const SPEEDS = [
-  { days: 1, label: '1 dia/s' },
-  { days: 7, label: '1 semana/s' },
-  { days: 30, label: '1 mês/s' },
-  { days: 91, label: '3 meses/s' },
-  { days: 365, label: '1 ano/s' }
+const SPEED_STEPS = [
+  [1, '1 dia/s'], [7, '1 semana/s'], [30, '1 mês/s'],
+  [91, '3 meses/s'], [365, '1 ano/s'], [3650, '10 anos/s']
 ];
-let speedIdx = 1;
+// Da mais rápida para trás até a mais rápida para frente
+const SPEEDS = [
+  ...SPEED_STEPS.slice().reverse().map(([d, l]) => ({ days: -d, label: l + ' para trás' })),
+  ...SPEED_STEPS.map(([d, l]) => ({ days: d, label: l }))
+];
+let speedIdx = SPEED_STEPS.length + 1;   // 1 semana/s
 let paused = false;
 const todayDays = () => (Date.now() - J2000_MS) / DAY_MS;
 let simDays = todayDays();
+// Os elementos orbitais aproximados valem bem perto de 1800–2050; além disso o erro cresce.
+const MIN_DAYS = (Date.UTC(1800, 0, 1, 12) - J2000_MS) / DAY_MS;
+const MAX_DAYS = (Date.UTC(2200, 11, 31, 12) - J2000_MS) / DAY_MS;
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 function formatSimDate(days) {
@@ -693,7 +746,7 @@ marker.visible = false;
 scene.add(marker);
 
 const labels = [];
-[SUN_DATA, ...planetsData].forEach((p) => {
+[SUN_DATA, ...planetsData, moonDataRef].forEach((p) => {
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({
     map: labelTexture(p.nome), transparent: true, depthTest: false
   }));
@@ -754,13 +807,30 @@ function easeInOutCubic(x) {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
+// Voo da câmera. Sem duração dada, ela cresce com a distância (1,1 s a 2,6 s).
+// Se a reta passar perto do Sol, o caminho sobe em arco para contorná-lo.
 function flyTo(endCam, endTarget, dur) {
+  const startCam = camera.position.clone();
+  const seg = endCam.clone().sub(startCam);
+  const travel = seg.length();
+  if (dur === undefined) dur = THREE.MathUtils.clamp(0.9 + travel / 70, 1.1, 2.6);
+  const k = travel > 1e-6 ? THREE.MathUtils.clamp(-startCam.dot(seg) / (travel * travel), 0, 1) : 0;
+  const closest = startCam.clone().addScaledVector(seg, k).length();
+  const safe = SUN_DATA.radius * 1.6;
   viewAnim = {
     t: 0, dur,
-    startCam: camera.position.clone(),
+    startCam,
     startTarget: controls.target.clone(),
-    endCam, endTarget
+    endCam, endTarget,
+    lift: closest < safe ? (safe - closest) + travel * 0.1 : 0,
+    peak: THREE.MathUtils.clamp(k, 0.15, 0.85)   // ponto do caminho mais perto do Sol
   };
+}
+
+// Altura do arco: 0 no começo e no fim, máxima no ponto mais perto do Sol
+function arcBump(e, peak) {
+  const w = e < peak ? 0.5 * e / peak : 0.5 + 0.5 * (e - peak) / (1 - peak);
+  return Math.sin(Math.PI * w);
 }
 
 function updateDockActive(activeData) {
@@ -786,7 +856,8 @@ function selectObject(data) {
   const noZoom = data === SUN_DATA && camera.aspect < 0.8;
   if (!noZoom) {
     const pos = data.mesh.getWorldPosition(new THREE.Vector3());
-    const dist = Math.max(data.radius * 6.5, 2.6);
+    // no celular o painel ocupa metade da tela: a câmera fica mais longe para o astro caber acima dele
+    const dist = Math.max(data.radius * 6.5, 2.6) * (innerWidth <= 780 ? 1.45 : 1);
     let dir;
     if (data === SUN_DATA) {
       dir = camera.position.clone().sub(controls.target);
@@ -798,18 +869,76 @@ function selectObject(data) {
       dir = toSun.multiplyScalar(0.7).add(side.multiplyScalar(0.62)).add(new THREE.Vector3(0, 0.38, 0));
     }
     dir.normalize();
-    flyTo(pos.clone().add(dir.multiplyScalar(dist)), pos, 1.35);
+    flyTo(pos.clone().add(dir.multiplyScalar(dist)), pos);
   }
   marker.visible = true;
   marker.material.rotation = 0;
+  telTarget.textContent = `Em foco: ${data.nome}`;
+  // a Lua acompanha a órbita da Terra; o Sol não tem órbita
+  focusOrbit(data === moonDataRef ? EARTH : data.orbitLine ? data : null);
+}
+
+function focusOrbit(planet) {
+  orbitLines.forEach((l) => {
+    l.userData.focusTarget = !planet ? 0 : l === planet.orbitLine ? 1 : -1;
+  });
+}
+
+// 1 = órbita em destaque (cor do astro), -1 = esmaecida, 0 = normal
+function updateOrbitFocus(dt) {
+  const k = 1 - Math.pow(0.01, dt);
+  orbitLines.forEach((l) => {
+    const u = l.userData;
+    u.focus += (u.focusTarget - u.focus) * k;
+    const up = Math.max(u.focus, 0), down = Math.max(-u.focus, 0);
+    l.material.opacity = 0.3 + 0.45 * up - 0.16 * down;
+    l.material.color.copy(u.baseColor).lerp(u.focusColor, up);
+  });
 }
 
 function deselect() {
   followPlanet = null;
   marker.visible = false;
+  focusOrbit(null);
+  if (!eclipse) telTarget.textContent = HINT;
   panel.classList.remove('open');
+  updateViewShiftTarget();
   updateDockActive(null);
   setHash(realScale ? 'escala-real' : '');
+}
+
+// Quando o painel cobre o meio da tela, a imagem é deslocada para o astro
+// ficar no centro do espaço livre.
+const viewShift = { x: 0, y: 0 };
+const viewShiftTarget = { x: 0, y: 0 };
+function updateViewShiftTarget() {
+  viewShiftTarget.x = viewShiftTarget.y = 0;
+  if (!panel.classList.contains('open')) return;
+  const W = innerWidth, H = innerHeight;
+  if (W <= 780) {
+    const headerBottom = document.getElementById('header').getBoundingClientRect().bottom;
+    const panelTop = H - 12 - panel.offsetHeight;
+    viewShiftTarget.y = Math.max(0, H / 2 - (headerBottom + panelTop) / 2);
+  } else {
+    const panelLeft = W - 22 - panel.offsetWidth;
+    if (panelLeft < W / 2 + 140) viewShiftTarget.x = W / 2 - panelLeft / 2;
+  }
+}
+function applyViewShift(dt) {
+  const k = 1 - Math.pow(0.004, dt);
+  viewShift.x += (viewShiftTarget.x - viewShift.x) * k;
+  viewShift.y += (viewShiftTarget.y - viewShift.y) * k;
+  if (Math.abs(viewShift.x) + Math.abs(viewShift.y) > 0.5) {
+    camera.setViewOffset(innerWidth, innerHeight, viewShift.x, viewShift.y, innerWidth, innerHeight);
+  } else if (camera.view && camera.view.enabled) {
+    camera.clearViewOffset();
+  }
+}
+
+function stepObject(dir) {
+  const n = dockItems.length;
+  const i = dockItems.indexOf(followPlanet);
+  selectObject(dockItems[i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n]);
 }
 
 function fmtNum(n, digits = 1) {
@@ -822,12 +951,24 @@ function sizeVsEarth(data) {
   return k >= 1 ? `${fmtNum(k, k >= 20 ? 0 : 1)}× a Terra` : `${fmtNum(k * 100, 0)}% da Terra`;
 }
 
-function liveDistance(data) {
-  if (!data.el) return null;
-  const au = orbitPosition(data.el, simDays, tmpV2).length() * data.el[0];
+function fmtDistance(au) {
   const km = au * 149.6e6;
   const txt = km >= 1e9 ? `${fmtNum(km / 1e9, 2)} bilhões de km` : `${fmtNum(km / 1e6, 1)} milhões de km`;
   return `${txt} (${fmtNum(au, 2)} UA)`;
+}
+
+// Distância ao Sol na data simulada
+function liveDistance(data) {
+  if (!data.el) return null;
+  return fmtDistance(orbitPosition(data.el, simDays, tmpV2).length() * data.el[0]);
+}
+
+// Distância até a Terra na data simulada
+function earthDistance(data) {
+  if (!data.el || data === EARTH) return null;
+  const earth = orbitPosition(EARTH.el, simDays, tmpV).multiplyScalar(EARTH.el[0]);
+  const planet = orbitPosition(data.el, simDays, tmpV2).multiplyScalar(data.el[0]);
+  return fmtDistance(planet.distanceTo(earth));
 }
 
 let panelData = null;
@@ -844,7 +985,8 @@ function showInfo(data) {
     ['Tamanho', sizeVsEarth(data)],
     ['Distância média', data.distancia]
   ];
-  if (data.el) facts.push(['Distância nesta data', `<span id="live-dist">${liveDistance(data)}</span>`]);
+  if (data.el) facts.push(['Do Sol nesta data', `<span id="live-dist">${liveDistance(data)}</span>`]);
+  if (data.el && data !== EARTH) facts.push(['Da Terra nesta data', `<span id="live-earth">${earthDistance(data)}</span>`]);
   facts.push(
     ['Dia (rotação)', data.dia],
     ['Ano (órbita)', data.ano],
@@ -854,6 +996,7 @@ function showInfo(data) {
   document.getElementById('panel-facts').innerHTML =
     facts.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
   panel.classList.add('open');
+  updateViewShiftTarget();
 }
 
 /* Tooltip ao passar o mouse */
@@ -888,21 +1031,25 @@ function zoomTo(dist) {
 function currentDist() {
   return camera.position.distanceTo(controls.target);
 }
-function zoomBy(factor) { zoomTo(currentDist() * factor); }
+function zoomBy(factor) { zoomTo((wheelDist ?? currentDist()) * factor); }
 
 function updateIntro() {
   const overviewDistance = Math.hypot(52, 122) * Math.min(1, camera.aspect / 0.9);
-  const visible = !realScale && scaleK === 0 && !eclipse && !followPlanet && !viewAnim
+  const visible = loadingDone && !realScale && scaleK === 0 && !eclipse && !followPlanet && !viewAnim
     && controls.target.lengthSq() < 1 && currentDist() >= overviewDistance * 0.47;
   if (intro.classList.contains('is-visible') === visible) return;
+  if (visible) intro.classList.add('enter');   // a animação de entrada só roda na primeira vez
   intro.classList.toggle('is-visible', visible);
   intro.setAttribute('aria-hidden', String(!visible));
 }
 
 renderer.domElement.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const sensitivity = !realScale && e.deltaY > 0 ? 0.0014 : 0.0028;
-  zoomBy(1 + e.deltaY * sensitivity);
+  // Trackpads enviam deltas pequenos em pixels; rodas convencionais tendem a
+  // enviar passos maiores ou deltas em linhas. Normalize sem amplificar o trackpad.
+  const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  const sensitivity = !realScale && delta > 0 ? 0.00085 : 0.0011;
+  zoomBy(Math.exp(THREE.MathUtils.clamp(delta * sensitivity, -0.35, 0.35)));
 }, { passive: false });
 
 function touchGap(t) {
@@ -930,7 +1077,7 @@ function goOverview() {
   if (eclipse) { endEclipse(true); return; }
   deselect();
   wheelDist = null;
-  flyTo(overviewCam(), new THREE.Vector3(0, 0, 0), 1.2);
+  flyTo(overviewCam(), new THREE.Vector3(0, 0, 0));
 }
 document.getElementById('btn-overview').addEventListener('click', goOverview);
 
@@ -939,13 +1086,13 @@ document.getElementById('btn-orbits').addEventListener('click', function () {
   if (eclipse) return;
   orbitsVisible = !orbitsVisible;
   orbitLines.forEach(l => l.visible = orbitsVisible);
-  this.classList.toggle('active', orbitsVisible);
+  setToggle(this, orbitsVisible);
 });
 
 function setLabels(show) {
   labelsVisible = show;
   labels.forEach(l => l.visible = show);
-  document.getElementById('btn-labels').classList.toggle('active', show);
+  setToggle(document.getElementById('btn-labels'), show);
 }
 document.getElementById('btn-labels').addEventListener('click', () => {
   if (eclipse) return;
@@ -958,7 +1105,7 @@ function setRealScale(on, animated = true) {
   const targetScale = on ? 1 : 0;
   if (eclipse || (on === realScale && (animated || scaleK === targetScale))) return;
   realScale = on;
-  scaleBtn.classList.toggle('active', on);
+  setToggle(scaleBtn, on);
   scaleNote.hidden = !on;
   controls.maxDistance = on ? 1400 : 320;
   if (on && !labelsVisible) setLabels(true);   // de longe os planetas viram pontos; os nomes ajudam
@@ -971,18 +1118,14 @@ function setRealScale(on, animated = true) {
 }
 scaleBtn.addEventListener('click', () => setRealScale(!realScale));
 
-document.getElementById('btn-home').addEventListener('click', () => {
-  if (eclipse) endEclipse(false);
-  setRealScale(false, false);
-  goOverview();
-});
-
 document.getElementById('panel-close').addEventListener('click', deselect);
 
 /* Controle do tempo */
 const playBtn = document.getElementById('time-play');
 const speedLabel = document.getElementById('time-speed');
 const dateBtn = document.getElementById('sim-date');
+const dateInput = document.getElementById('date-input');
+const todayBtn = document.getElementById('time-today');
 
 function applyTime() {
   playBtn.textContent = paused ? '▶' : '❚❚';
@@ -993,14 +1136,33 @@ function togglePause() {
   paused = !paused;
   applyTime();
 }
+function stepSpeed(dir) {
+  speedIdx = THREE.MathUtils.clamp(speedIdx + dir, 0, SPEEDS.length - 1);
+  applyTime();
+}
+function setSimDays(days) {
+  simDays = THREE.MathUtils.clamp(days, MIN_DAYS, MAX_DAYS);
+  updatePositions();
+}
 playBtn.addEventListener('click', togglePause);
-document.getElementById('time-slow').addEventListener('click', () => { speedIdx = Math.max(0, speedIdx - 1); applyTime(); });
-document.getElementById('time-fast').addEventListener('click', () => { speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1); applyTime(); });
+document.getElementById('time-slow').addEventListener('click', () => stepSpeed(-1));
+document.getElementById('time-fast').addEventListener('click', () => stepSpeed(1));
+
 dateBtn.addEventListener('click', () => {
   if (eclipse) return;
-  simDays = todayDays();
-  updatePositions();
+  dateInput.value = new Date(J2000_MS + simDays * DAY_MS).toISOString().slice(0, 10);
+  try { dateInput.showPicker(); }
+  catch { setSimDays(todayDays()); }   // navegador sem seletor de data: volta para hoje, como antes
 });
+dateInput.addEventListener('change', () => {
+  const [y, m, d] = dateInput.value.split('-').map(Number);
+  if (!y) return;
+  const day = new Date(0);
+  day.setUTCFullYear(y, m - 1, d);   // setUTCFullYear aceita anos antes de 1970 sem ajuste
+  day.setUTCHours(12);
+  setSimDays((day.getTime() - J2000_MS) / DAY_MS);
+});
+todayBtn.addEventListener('click', () => { if (!eclipse) setSimDays(todayDays()); });
 applyTime();
 
 /* ============================================================
@@ -1344,6 +1506,12 @@ const PHASE_TEXT = {
   fim: ['Fim do eclipse', 'A Lua já passou. Daqui a pouco nem dá mais para saber onde ela está.']
 };
 let shownPhase = '';
+let eLayout = null;   // espaço livre entre cabeçalho e painel; recalculado só quando muda
+
+// Botões que não fazem sentido na cena vista do chão
+const eclipseLocked = ['btn-orbits', 'btn-labels', 'btn-scale', 'zoom-in', 'zoom-out']
+  .map(id => document.getElementById(id));
+function lockForEclipse(on) { eclipseLocked.forEach((b) => { b.disabled = on; }); }
 
 function setEclipseButton() {
   eclipsePauseBtn.textContent = eclipse.s >= 1 ? '↺ Recomeçar' : (eclipse.paused ? '▶ Continuar' : '❚❚ Pausar');
@@ -1360,6 +1528,8 @@ function startEclipse() {
   eclipseSlider.value = eclipse.s;
   setEclipseButton();
   shownPhase = '';
+  eLayout = null;
+  lockForEclipse(true);
   eclipseHud.hidden = false;
   dockEl.style.display = 'none';
   telTarget.textContent = 'Eclipse solar visto da Terra';
@@ -1376,6 +1546,7 @@ function startEclipse() {
 function endEclipse(returnToOverview = true) {
   if (!eclipse) return;
   eclipse = null;
+  lockForEclipse(false);
   eclipseHud.hidden = true;
   document.body.classList.remove('eclipse-on');
   fadeEl.style.opacity = 0;
@@ -1385,7 +1556,7 @@ function endEclipse(returnToOverview = true) {
   updatePositions();
   telTarget.textContent = HINT;
   setHash('');
-  if (returnToOverview) flyTo(overviewCam(), new THREE.Vector3(0, 0, 0), 1.4);
+  if (returnToOverview) flyTo(overviewCam(), new THREE.Vector3(0, 0, 0));
 }
 
 function setOthersVisible(v) {
@@ -1438,8 +1609,13 @@ function updateEclipseView(dt) {
   eCam.updateProjectionMatrix();
 
   // Sol centralizado no espaço livre entre o cabeçalho e o painel
-  const topPx = document.getElementById('header').getBoundingClientRect().bottom + 16;
-  const bottomPx = eclipseHud.getBoundingClientRect().top - 16;
+  if (!eLayout) {
+    eLayout = {
+      top: document.getElementById('header').getBoundingClientRect().bottom + 16,
+      bottom: eclipseHud.getBoundingClientRect().top - 16
+    };
+  }
+  const topPx = eLayout.top, bottomPx = eLayout.bottom;
   const freeH = Math.max(140, bottomPx - topPx);
   const R = Math.max(26, Math.min(freeH * 0.17, W * 0.11));
   const sun = skyUniforms.uSun.value.set(0, H / 2 - (topPx + bottomPx) / 2);
@@ -1548,6 +1724,7 @@ function updateEclipseView(dt) {
     shownPhase = phase;
     eclipsePhaseEl.textContent = PHASE_TEXT[phase][0];
     eclipseDescEl.textContent = PHASE_TEXT[phase][1];
+    eLayout = null;   // o texto novo pode mudar a altura do painel
   }
 }
 
@@ -1555,6 +1732,12 @@ addEventListener('keydown', (e) => {
   if (e.target.closest('input')) return;
   if (e.key === '+' || e.key === '=') zoomBy(0.75);
   if (e.key === '-') zoomBy(1.33);
+  if (e.key === ',' || e.key === '<') stepSpeed(-1);
+  if (e.key === '.' || e.key === '>') stepSpeed(1);
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !eclipse) {
+    e.preventDefault();
+    stepObject(e.key === 'ArrowRight' ? 1 : -1);
+  }
   if (e.code === 'Space' && !e.target.closest('button')) {
     e.preventDefault();
     togglePause();
@@ -1570,7 +1753,6 @@ addEventListener('keydown', (e) => {
    11. LOOP DE ANIMAÇÃO
 ============================================================ */
 const clock = new THREE.Clock();
-let loadingEl = document.getElementById('loading');
 let panelTick = 0;
 let shownDate = '';
 const followPrev = new THREE.Vector3();
@@ -1581,7 +1763,15 @@ function animate() {
   const t = clock.elapsedTime;
   const running = !eclipse && !paused;
 
-  if (running) simDays += dt * SPEEDS[speedIdx].days;
+  if (running) {
+    simDays += dt * SPEEDS[speedIdx].days;
+    // chegou ao limite da data: para o tempo em vez de passar dele
+    if (simDays < MIN_DAYS || simDays > MAX_DAYS) {
+      simDays = THREE.MathUtils.clamp(simDays, MIN_DAYS, MAX_DAYS);
+      paused = true;
+      applyTime();
+    }
+  }
 
   // Transição entre escala compacta e real
   if (scaleAnim) {
@@ -1591,9 +1781,11 @@ function animate() {
   }
 
   if (!eclipse) updatePositions();
+  updateOrbitFocus(dt);
 
-  // Rotação dos planetas: velocidade visual, não proporcional ao tempo simulado
-  const spinRate = running ? 1 : 0;
+  // Rotação dos planetas: velocidade visual, não proporcional ao tempo simulado.
+  // Com o tempo voltando, giram ao contrário.
+  const spinRate = running ? Math.sign(SPEEDS[speedIdx].days) : 0;
   planetsData.forEach(p => { p.mesh.rotation.y += p.spin * dt * spinRate; });
   if (EARTH.clouds) EARTH.clouds.rotation.y += dt * spinRate * 1.6;
   beltRef.rotation.y += dt * spinRate * 0.01;
@@ -1602,7 +1794,11 @@ function animate() {
   glow.scale.setScalar(28 + Math.sin(t * 1.2) * 1.5);
 
   const date = formatSimDate(simDays);
-  if (date !== shownDate) { dateBtn.textContent = date; shownDate = date; }
+  if (date !== shownDate) {
+    dateBtn.textContent = date;
+    shownDate = date;
+    todayBtn.hidden = Math.abs(simDays - todayDays()) < 1;
+  }
 
   // Câmera: animação de voo ou acompanhando o astro selecionado
   if (viewAnim) {
@@ -1615,6 +1811,7 @@ function animate() {
       viewAnim.endTarget.copy(tmpV);
     }
     camera.position.lerpVectors(viewAnim.startCam, viewAnim.endCam, e);
+    if (viewAnim.lift) camera.position.y += arcBump(e, viewAnim.peak) * viewAnim.lift;
     controls.target.lerpVectors(viewAnim.startTarget, viewAnim.endTarget, e);
     if (viewAnim.t >= 1) viewAnim = null;
   } else if (followPlanet && !eclipse) {
@@ -1648,7 +1845,10 @@ function animate() {
     labels.forEach((s) => {
       const p = s.userData.target;
       p.mesh.getWorldPosition(s.position);
-      const h = Math.max(camera.position.distanceTo(s.position) * fovK * 22, p.radius * 0.6);
+      const camDist = camera.position.distanceTo(s.position);
+      // de longe o nome da Lua ficaria em cima do nome da Terra
+      if (p === moonDataRef) s.visible = camDist < 14;
+      const h = Math.max(camDist * fovK * 22, p.radius * 0.6);
       s.scale.set(h * 4, h, 1);
       s.position.y += p.radius * 1.25 + h * 0.6;
     });
@@ -1660,6 +1860,8 @@ function animate() {
     panelTick = 0;
     const el = document.getElementById('live-dist');
     if (el) el.textContent = liveDistance(panelData);
+    const elEarth = document.getElementById('live-earth');
+    if (elEarth) elEarth.textContent = earthDistance(panelData);
   }
 
   // Eclipse: voo até a Terra e depois a troca para a cena vista do chão
@@ -1677,15 +1879,14 @@ function animate() {
     }
   }
 
-  if (!eclipseView) controls.update();
+  if (!eclipseView) {
+    controls.update();
+    applyViewShift(dt);
+  }
   updateIntro();
   renderer.render(eclipseView ? eScene : scene, eclipseView ? eCam : camera);
 
-  if (loadingEl) {
-    loadingEl.style.opacity = '0';
-    setTimeout(() => loadingEl && loadingEl.remove(), 450);
-    loadingEl = null;
-  }
+  if (!loadingDone && (texturesReady || t > 5)) hideLoading();
 }
 
 /* Link direto: #terra, #saturno, #eclipse, #escala-real... */
@@ -1697,7 +1898,18 @@ function applyHash() {
   const item = dockItems.find(d => d.slug === h);
   if (item) selectObject(item);
 }
+// Endereço editado à mão ou botão voltar do navegador
+addEventListener('hashchange', () => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (eclipse && h !== 'eclipse') endEclipse(!h);
+  if (!h) { setRealScale(false); goOverview(); return; }
+  applyHash();
+});
 telTarget.textContent = HINT;
+if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  camera.position.multiplyScalar(2.2);
+  introFlight = true;
+}
 applyHash();
 animate();
 
@@ -1708,4 +1920,6 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  eLayout = null;
+  updateViewShiftTarget();
 });
