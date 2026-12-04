@@ -1741,6 +1741,8 @@ function updateEclipseView(dt) {
 
 addEventListener('keydown', (e) => {
   if (e.target.closest('input')) return;
+  if (e.key.toLowerCase() === 'i') zoomBy(0.75);
+  if (e.key.toLowerCase() === 'o') zoomBy(1.33);
   if (e.key === '+' || e.key === '=') zoomBy(0.75);
   if (e.key === '-') zoomBy(1.33);
   if (e.key === ',' || e.key === '<') stepSpeed(-1);
